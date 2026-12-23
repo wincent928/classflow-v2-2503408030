@@ -604,6 +604,7 @@
         '<button type="button" class="cf-tool" data-cf="practice"><span class="cf-ico">练</span><span>练习</span></button>' +
         '<button type="button" class="cf-tool" data-cf="classroom" title="课堂码、随机点名、签到与学情、审计留痕"><span class="cf-ico">课</span><span>课堂</span></button>' +
         '<button type="button" class="cf-tool" data-cf="export" title="上传到线上仓库（GitHub）"><span class="cf-ico">云</span><span>上传</span></button>' +
+        '<button type="button" class="cf-tool" data-cf="reset" title="一键清空本浏览器演示数据，恢复初始状态"><span class="cf-ico">重</span><span>重置</span></button>' +
       '</div>' +
       '<button type="button" class="cf-toggle" id="cfToggle" aria-expanded="false" aria-controls="cfTools" aria-label="展开 ClassFlow 课堂工具">' +
         '<span class="cf-mark">CF</span><span class="cf-name">ClassFlow</span><span class="cf-arrow" aria-hidden="true">›</span>' +
@@ -637,6 +638,7 @@
       else if(action === "practice") openPractice();
       else if(action === "classroom") openClassroom();
       else if(action === "export") openUploadModal();
+      else if(action === "reset") openResetModal();
     });
   }
 
@@ -1640,6 +1642,56 @@
       a.download = "教师操作审计-" + nowTag() + ".json";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    });
+  }
+
+  /* ---------------- 演示重置：一键恢复初始状态（方便课上反复演示） ---------------- */
+  var RESET_KEYS = [
+    "isad_classflow_roster_v1",
+    "isad_classflow_prompted_v1",
+    "isad_classflow_github_token_v1",
+    "isad_classflow_audit_v2",
+    "isad_classflow_classcode_v2",
+    "cf_mock_data_v1",
+    "cf_mock_identity_v1"
+  ];
+  function resetDemoState(){
+    /* 清空 ClassFlow 本地名单、云端 Mock、身份、课堂码与审计留痕 */
+    RESET_KEYS.forEach(function(k){
+      try{ localStorage.removeItem(k); }catch(e){}
+      try{ sessionStorage.removeItem(k); }catch(e){}
+    });
+    /* 同时清空 app.js 的章节阅读进度 */
+    try{
+      Object.keys(localStorage).filter(function(k){ return /^isad_dt_ch\d+_read$/.test(k); })
+        .forEach(function(k){ localStorage.removeItem(k); });
+    }catch(e){}
+    if(state.danmakuTimer){ clearInterval(state.danmakuTimer); state.danmakuTimer = null; }
+    state.danmakuOn = false;
+    state.roster = {课程:"信息系统分析与设计", 更新时间:"", 学生:[]};
+    state.live = {
+      dmChan:null, qChan:null, currentQ:0, dmList:[],
+      seenDm:{}, seenQ:{}, degraded:{dm:false, q:false}, visBound:false
+    };
+    state.lastStats = null;
+    state.githubToken = "";
+    state.rosterView = {filter:"全部", keyword:""};
+    var dmBtn = document.querySelector('#cfDock [data-cf="danmaku"]');
+    if(dmBtn){ dmBtn.classList.remove("on"); dmBtn.setAttribute("aria-pressed", "false"); }
+    closeModal();
+  }
+  function openResetModal(){
+    var body =
+      '<p class="cf-sub">将清空本浏览器的演示数据：<b>选课名单、弹幕、题目、答卷、隐藏记录、课堂码、教师操作审计、身份与学习进度</b>，恢复到刚打开页面的初始状态。</p>' +
+      '<p class="cf-warn-text">说明：仅影响当前电脑的这个浏览器；已归档到 GitHub 仓库 data/ 的 JSON 文件不受影响。</p>';
+    var foot =
+      '<button type="button" class="cf-btn ghost" data-cf-modal="close">取消</button>' +
+      '<button type="button" class="cf-btn danger" id="cfDoReset">确认重置</button>';
+    openModal("重置演示状态", body, foot);
+    byId("cfDoReset").addEventListener("click", function(){
+      resetDemoState();
+      toast("已恢复初始状态，可重新开始演示");
+      /* 回到首页后再次展开工具时，会自动弹出「导入选课名单」窗口 */
     });
   }
 
