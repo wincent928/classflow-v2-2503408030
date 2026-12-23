@@ -71,7 +71,7 @@
   function trim(v){ return String(v == null ? "" : v).trim(); }
   function byId(id){ return document.getElementById(id); }
   function baseHref(){
-    /* 独立部署的新站不含九章正文，练习入口统一指向教材站对应章节 */
+    /* 练习入口统一指向教材站对应章节，确保与原教材内容保持一致 */
     return "https://dsdh-ar.github.io/ISAD/html教材/";
   }
   function isHomepage(){
