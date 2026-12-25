@@ -449,6 +449,7 @@ details.fold[open] summary{border-bottom:1px solid var(--line); margin-bottom:10
 .cf-dock{position:fixed;right:18px;bottom:18px;z-index:9990;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .cf-tools{display:flex;gap:8px;background:var(--cf-card);border:1px solid var(--cf-line);border-radius:14px;padding:8px;
   box-shadow:0 8px 24px rgba(14,47,58,.18)}
+.cf-tools[hidden]{display:none}
 .cf-tool{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:52px;min-height:52px;padding:6px 8px;
   border:0;background:transparent;border-radius:10px;font:inherit;font-size:12px;color:var(--cf-text);cursor:pointer}
 .cf-tool:hover{background:#eaf4f6}
@@ -557,7 +558,8 @@ body.cf-lock{overflow:hidden}
 .cf-practice-card b{display:block;color:var(--cf-c1);font-size:13px}
 .cf-practice-card:hover{border-color:var(--cf-c1)}
 
-@media (max-width:480px){
-  .cf-tools{flex-wrap:wrap;max-width:90vw}
+@media (max-width:640px){
+  .cf-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(220px,calc(100vw - 36px));max-width:calc(100vw - 36px)}
+  .cf-tool{width:100%;min-width:0}
   .cf-stat-label{min-width:110px}
 }
