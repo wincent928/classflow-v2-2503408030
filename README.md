@@ -22,7 +22,7 @@
 | `选课名单.json`、`html教材/选课名单.json` | ClassFlow 名单模板（初始为空，导入后由浏览器生成） |
 | `学生记分册639320056861959366.xls` | 原仓库提供的选课名单测试数据（75 行，含真实学号姓名） |
 | `data/attendance`、`data/danmaku`、`data/questions`、`data/answers` | 教师端归档生成的四类过程数据样例（学号已脱敏） |
-| `tests/run-tests.js` | Node 自动化测试脚本（`node tests/run-tests.js`，56 项断言） |
+| `tests/run-tests.js` | Node 自动化测试脚本（`node tests/run-tests.js`，65 项断言）；`tests/运行输出.txt` 为已跑记录 |
 | `问题清单与优化前后对比.md` | 独立说明文档，不在网站页面呈现 |
 
 > 章节页中的配图、案例截图与媒体文件仍引用原教材站 `https://dsdh-ar.github.io/ISAD/` 的绝对地址，故 `images/`（86 MB）、`media/`（64 MB）与学生作业目录未复制到本仓库；在线打开时自动加载，离线浏览需联网。

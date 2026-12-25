@@ -698,6 +698,15 @@
       else if(a === "liveSend") sendLive();
       else if(a === "liveBack") openTeacherPanel(liveIdentity());
       else if(a === "liveArchive") archiveClassroom();          /* [A5] 课堂数据入仓 */
+      else if(a === "classReport") openClassReport();           /* [A4+] 全班答题明细汇总 */
+      else if(a === "classReportCsv"){
+        if(state.lastClassReport){ downloadText("全班答题明细.csv", state.lastClassReport, "text/csv"); toast("已导出全班答题明细 CSV"); }
+      }
+      else if(a === "myReport") openStudentReport();            /* [A4+] 学生个人答题情况 */
+      else if(a === "myReportCsv"){
+        if(state.lastMyReport){ downloadText("我的答题明细.csv", state.lastMyReport, "text/csv"); toast("已导出个人答题明细 CSV"); }
+      }
+      else if(a === "liveBackStudent") openStudentPanel(liveIdentity());
       else if(a === "statsCsv"){                                 /* [A4] 导出统计 CSV */
         if(state.lastStats && state.lastStats.csv){
           downloadText("答题统计_Q" + state.lastStats.qid + ".csv", state.lastStats.csv, "text/csv");
@@ -1197,6 +1206,7 @@
       '<h4 class="cf-h4">弹幕管理</h4><div id="cfLiveDmList" class="cf-live-list"><div class="cf-empty">加载中…</div></div>' +
       '<h4 class="cf-h4">已发布题目</h4><div id="cfLiveQuestionList" class="cf-live-list"><div class="cf-empty">加载中…</div></div>';
     var foot =
+      '<button type="button" class="cf-btn" data-cf-modal="classReport">答题明细汇总</button>' +
       '<button type="button" class="cf-btn" data-cf-modal="liveArchive">归档课堂数据到 data/</button>' +
       '<button type="button" class="cf-btn ghost" data-cf-modal="close">关闭</button>';
     openModal("课堂互动 · 教师端", body, foot);
@@ -1260,6 +1270,115 @@
     });
     return lines.join("\r\n");
   }
+  /* [A4+] 纯函数：全班逐题汇总（每题各选项人数/占比、正确率、逐人答卷） */
+  function buildQuestionSummary(questions, answers){
+    return (questions || []).map(function(q, idx){
+      var rows = (answers || []).filter(function(a){ return String(a.qid) === String(q.id); });
+      var opts = parseOptions(q.options);
+      var view = buildStatsView(rows, Math.max(opts.length, 1), q.answer_index);
+      return {
+        qid: q.id,
+        index: idx + 1,
+        stem: q.stem || "",
+        options: opts,
+        answerIndex: q.answer_index,
+        total: view.total,
+        counts: view.counts,
+        percents: view.counts.map(function(n){ return view.total ? Math.round(n * 100 / view.total) : 0; }),
+        correct: view.correct,
+        correctRate: view.correctRate,
+        rows: rows
+      };
+    });
+  }
+  /* [A4+] 纯函数：学生个人本节课答题报告（对几题、错几题、正确率、逐题明细） */
+  function buildStudentReport(questions, answers, nickname){
+    var list = buildQuestionSummary(questions, answers);
+    var details = list.map(function(item){
+      var mine = item.rows.filter(function(r){ return r.display_name === nickname; })[0];
+      var c = mine ? parseInt(mine.choice, 10) : -1;
+      var valid = mine && !isNaN(c) && c >= 0 && c < item.counts.length;
+      return {
+        qid: item.qid,
+        index: item.index,
+        stem: item.stem,
+        choice: valid ? c : -1,
+        answerIndex: item.answerIndex,
+        submitted: !!mine,
+        correct: !!(valid && item.answerIndex >= 0 && c === item.answerIndex),
+        time: mine ? (mine.created_at || "") : ""
+      };
+    });
+    var submitted = details.filter(function(d){ return d.submitted; }).length;
+    var correctCount = details.filter(function(d){ return d.correct; }).length;
+    var graded = details.filter(function(d){ return d.submitted && d.choice >= 0 && d.answerIndex >= 0; }).length;
+    return {
+      nickname: nickname,
+      questionCount: details.length,
+      submitted: submitted,
+      unanswered: details.length - submitted,
+      correct: correctCount,
+      wrong: submitted - correctCount,
+      correctRate: graded ? Math.round(correctCount * 1000 / graded) / 10 : 0,
+      details: details
+    };
+  }
+  /* [A4+] 学生个人明细 CSV（UTF-8 BOM，Excel 直接打开不乱码） */
+  function studentReportCsv(report){
+    var lines = ["学生,已答,答对,答错,正确率"];
+    lines.push([csvField(report.nickname), report.submitted, report.correct, report.wrong, report.correctRate + "%"].join(","));
+    lines.push("");
+    lines.push("题号,题干,我的选择,正确答案,判定,提交时间");
+    (report.details || []).forEach(function(d){
+      lines.push([
+        d.index,
+        csvField(d.stem),
+        d.submitted && d.choice >= 0 ? "ABCD"[d.choice] : "未作答",
+        d.answerIndex >= 0 ? "ABCD"[d.answerIndex] : "未设置",
+        !d.submitted ? "未作答" : (d.answerIndex < 0 ? "未判分" : (d.correct ? "正确" : "错误")),
+        csvField(d.time)
+      ].join(","));
+    });
+    return "\ufeff" + lines.join("\r\n");
+  }
+  /* [A4+] 全班逐题汇总 + 按学生汇总 CSV（UTF-8 BOM） */
+  function classReportCsv(questions, answers){
+    var summary = buildQuestionSummary(questions, answers);
+    var names = [];
+    (answers || []).forEach(function(a){ if(names.indexOf(a.display_name) < 0) names.push(a.display_name); });
+    var lines = ["题号,题干,选项内容"];
+    summary.forEach(function(s){
+      s.options.forEach(function(o, i){
+        lines.push([s.index, csvField(s.stem), "ABCD"[i] + ". " + csvField(o)].join(","));
+      });
+    });
+    lines.push("");
+    lines.push("题号,题干,正确答案,作答数,正确数,正确率,A人数,A占比,B人数,B占比,C人数,C占比,D人数,D占比");
+    summary.forEach(function(s){
+      lines.push([s.index, csvField(s.stem), s.answerIndex >= 0 ? "ABCD"[s.answerIndex] : "未设置", s.total, s.correct, s.correctRate + "%"]
+        .concat(s.counts.reduce(function(acc, n, i){ return acc.concat([n, s.percents[i] + "%"]); }, [])).join(","));
+    });
+    lines.push("");
+    lines.push("学生,已答,答对,答错,正确率");
+    names.forEach(function(n){
+      var r = buildStudentReport(questions, answers, n);
+      lines.push([csvField(n), r.submitted, r.correct, r.wrong, r.correctRate + "%"].join(","));
+    });
+    return "\ufeff" + lines.join("\r\n");
+  }
+  /* [A4+] 读取本课堂全部题目与答卷（不改动云端 8 方法契约） */
+  function loadAllClassData(){
+    return cloud().fetchQuestions(0).then(function(qs){
+      return Promise.all((qs || []).map(function(q){
+        return cloud().fetchAnswers(q.id).then(function(rows){ return {q:q, rows:rows || []}; });
+      }));
+    }).then(function(pairs){
+      return {
+        questions: pairs.map(function(p){ return p.q; }),
+        answers: pairs.reduce(function(acc, p){ return acc.concat(p.rows); }, [])
+      };
+    });
+  }
   /* [A4] 统计弹窗：各选项人数占比 + 正确率 + CSV 导出 + 空状态 */
   function showStats(qid){
     Promise.all([
@@ -1302,6 +1421,70 @@
       toast("统计读取失败：" + err.message, "warn");
     });
   }
+  /* [A4+] 教师端：全班答题明细汇总（逐题选项占比/正确率 + 学生个人汇总） */
+  function openClassReport(){
+    loadAllClassData().then(function(data){
+      var summary = buildQuestionSummary(data.questions, data.answers);
+      var names = [];
+      data.answers.forEach(function(a){ if(names.indexOf(a.display_name) < 0) names.push(a.display_name); });
+      var students = names.map(function(n){ return buildStudentReport(data.questions, data.answers, n); });
+      var avgRate = summary.length ? Math.round(summary.reduce(function(s, x){ return s + x.correctRate; }, 0) / summary.length * 10) / 10 : 0;
+      var body =
+        '<p class="cf-sub">共 <b>' + summary.length + '</b> 题 · <b>' + data.answers.length + '</b> 份作答 · 平均正确率 <b>' + avgRate +
+        '%</b> · 参与学生 <b>' + students.length + '</b> 人</p>' +
+        '<h4 class="cf-h4">一、每道题的选择情况</h4>' +
+        (summary.length ? summary.map(function(s){
+          var bars = s.options.map(function(o, i){
+            return '<div class="cf-stat-row"><span class="cf-stat-label">' + "ABCD"[i] + '. ' + esc(o) + '</span>' +
+              '<span class="cf-bar"><span class="cf-bar-fill" style="width:' + s.percents[i] + '%"></span></span>' +
+              '<b>' + s.counts[i] + '</b> 人（' + s.percents[i] + '%）</div>';
+          }).join("");
+          return '<div class="cf-q-card"><div class="cf-q-stem">#' + s.index + ' ' + esc(s.stem) +
+            (s.answerIndex >= 0 ? ' <span class="cf-badge">正确率 ' + s.correctRate + '%（' + s.correct + '/' + s.total + '）</span>' : '') +
+            '</div>' + bars +
+            '<button type="button" class="cf-btn ghost cf-mini" data-detail="' + esc(s.qid) + '">查看逐人明细</button></div>';
+        }).join("") : '<div class="cf-empty">暂无已发布题目</div>') +
+        '<h4 class="cf-h4">二、学生个人本节课答题汇总</h4>' +
+        (students.length ? '<div class="cf-table-scroll"><table class="cf-table"><thead><tr><th>学生</th><th>已答</th><th>答对</th><th>答错</th><th>正确率</th></tr></thead><tbody>' +
+          students.map(function(r){
+            return '<tr><td>' + esc(r.nickname) + '</td><td>' + r.submitted + '</td><td>' + r.correct + '</td><td>' + r.wrong +
+              '</td><td>' + r.correctRate + '%</td></tr>';
+          }).join("") + '</tbody></table></div>' : '<div class="cf-empty">暂无作答记录</div>');
+      openModal("答题明细 · 全班汇总", body,
+        '<button type="button" class="cf-btn" data-cf-modal="classReportCsv">导出全班明细 CSV</button>' +
+        '<button type="button" class="cf-btn ghost" data-cf-modal="liveBack">返回教师端</button>');
+      state.lastClassReport = classReportCsv(data.questions, data.answers);
+      var mb = state.modal && state.modal.querySelector(".cf-modal-body");
+      if(mb) mb.onclick = function(e){
+        var b = e.target.closest ? e.target.closest("[data-detail]") : null;
+        if(b) showStats(b.getAttribute("data-detail"));
+      };
+    }).catch(function(err){ toast("汇总读取失败：" + err.message, "warn"); });
+  }
+  /* [A4+] 学生端：个人本节课答题情况（仅按本人昵称过滤，看不到他人答案） */
+  function openStudentReport(){
+    var id = liveIdentity();
+    if(!id){ toast("尚未进入课堂", "warn"); return; }
+    loadAllClassData().then(function(data){
+      var report = buildStudentReport(data.questions, data.answers, id.nickname);
+      var body =
+        '<p class="cf-sub">' + esc(id.nickname) + ' · 共发布 <b>' + report.questionCount + '</b> 题，已答 <b>' + report.submitted +
+        '</b> 题，答对 <b>' + report.correct + '</b> 题，答错 <b>' + report.wrong +
+        '</b> 题，正确率 <b>' + report.correctRate + '%</b>' + (report.unanswered ? '，未答 <b>' + report.unanswered + '</b> 题' : '') + '</p>' +
+        (report.details.length ?
+          '<div class="cf-table-scroll"><table class="cf-table"><thead><tr><th>题号</th><th>题干</th><th>我的选择</th><th>正确答案</th><th>判定</th></tr></thead><tbody>' +
+          report.details.map(function(d){
+            var verdict = !d.submitted ? "未作答" : (d.answerIndex < 0 ? "未判分" : (d.correct ? "✓ 正确" : "✗ 错误"));
+            return '<tr><td>#' + d.index + '</td><td>' + esc(d.stem) + '</td><td>' +
+              (d.submitted && d.choice >= 0 ? "ABCD"[d.choice] : "—") + '</td><td>' +
+              (d.answerIndex >= 0 ? "ABCD"[d.answerIndex] : "—") + '</td><td>' + verdict + '</td></tr>';
+          }).join("") + '</tbody></table></div>' : '<div class="cf-empty">本课暂无已发布题目</div>');
+      openModal("我的答题情况", body,
+        '<button type="button" class="cf-btn" data-cf-modal="myReportCsv">导出我的明细 CSV</button>' +
+        '<button type="button" class="cf-btn ghost" data-cf-modal="liveBackStudent">返回学生端</button>');
+      state.lastMyReport = studentReportCsv(report);
+    }).catch(function(err){ toast("个人报告读取失败：" + err.message, "warn"); });
+  }
   function openStudentPanel(id){
     var body =
       '<div class="cf-live-head"><span class="cf-badge">学生端</span> 课堂 ' + esc(id.room || cloud().config.defaultRoom) + ' · ' + esc(id.nickname) +
@@ -1310,7 +1493,9 @@
       '<button type="button" class="cf-btn" data-cf-modal="liveSend">发送弹幕</button>' +
       '<h4 class="cf-h4">当前题目</h4><div id="cfLiveQuestion" class="cf-q-card"><div class="cf-empty">等待教师发布题目…</div></div>' +
       '<p class="cf-sub">弹幕与题目自动同步；每题仅可提交一次，重复提交将被拒绝（考核公平性设计）。</p>';
-    openModal("课堂互动 · 学生端", body, '<button type="button" class="cf-btn ghost" data-cf-modal="close">关闭</button>');
+    openModal("课堂互动 · 学生端", body,
+      '<button type="button" class="cf-btn" data-cf-modal="myReport">我的答题情况</button>' +
+      '<button type="button" class="cf-btn ghost" data-cf-modal="close">关闭</button>');
     var f = byId("cfLiveDmText");
     f.addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); sendLive(); } });
   }
@@ -1720,6 +1905,10 @@
     previewIssues: previewIssues,
     buildStatsView: buildStatsView,
     statsCsv: statsCsv,
+    buildQuestionSummary: buildQuestionSummary,
+    buildStudentReport: buildStudentReport,
+    studentReportCsv: studentReportCsv,
+    classReportCsv: classReportCsv,
     maskSid: maskSid,
     sha256Hex: sha256Hex,
     verifyTeacherCode: verifyTeacherCode,

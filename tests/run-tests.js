@@ -173,6 +173,34 @@ Promise.all([
   checkTrue("T47", "超过时间窗不触发误报", cf.danmakuWarnings(calm, now).length === 0);
   var two = [{昵称:"张三", 时间:now-1000}, {昵称:"李四", 时间:now-2000}];
   checkTrue("T48", "正常发言不触发预警", cf.danmakuWarnings(two, now).length === 0);
+
+  /* ---- 答题明细统计增强：逐题汇总与学生个人报告（A4+） ---- */
+  var qs = [
+    {id:1, stem:"需求分析的核心产出？", options:["需求规格说明书","项目计划","测试报告","用户手册"], answer_index:0},
+    {id:2, stem:"用例图属于哪种模型？", options:["结构型","行为型","功能型","部署型"], answer_index:2}
+  ];
+  var ansAll = [
+    {qid:1, display_name:"甲", choice:0},
+    {qid:1, display_name:"乙", choice:1},
+    {qid:1, display_name:"丙", choice:0},
+    {qid:2, display_name:"甲", choice:2},
+    {qid:2, display_name:"乙", choice:0}
+  ];
+  var qsSum = cf.buildQuestionSummary(qs, ansAll);
+  checkTrue("T49", "逐题汇总题数正确", qsSum.length === 2);
+  check("T50", "第1题各选项计数", qsSum[0].counts, [2,1,0,0]);
+  check("T51", "第1题正确率与选项占比", [qsSum[0].correctRate, qsSum[0].percents[0]], [66.7, 67]);
+  var repJia = cf.buildStudentReport(qs, ansAll, "甲");
+  check("T52", "学生甲已答/答对/答错", [repJia.submitted, repJia.correct, repJia.wrong], [2,2,0]);
+  check("T53", "学生甲正确率 100%", repJia.correctRate, 100);
+  var repYi = cf.buildStudentReport(qs, ansAll, "乙");
+  check("T54", "学生乙已答/答对/答错", [repYi.submitted, repYi.correct, repYi.wrong], [2,0,2]);
+  var repEmpty = cf.buildStudentReport([], [], "甲");
+  checkTrue("T55", "空课堂个人报告无除零", repEmpty.questionCount === 0 && repEmpty.correctRate === 0);
+  var csvMine = cf.studentReportCsv(repYi);
+  checkTrue("T56", "个人明细 CSV 含 BOM 与判定列", csvMine.charCodeAt(0) === 0xFEFF && csvMine.includes("错误") && csvMine.includes("乙,2,0,2,0%"));
+  var csvAll = cf.classReportCsv(qs, ansAll);
+  checkTrue("T57", "全班明细 CSV 含逐题汇总与学生汇总", csvAll.charCodeAt(0) === 0xFEFF && csvAll.includes("需求规格说明书") && csvAll.includes("甲,2,2,0,100%"));
   summary();
 }).catch(e => { failed++; console.log("  [失败] T32-T35 异常: " + e.message); summary(); });
 

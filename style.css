@@ -493,6 +493,7 @@ body.cf-lock{overflow:hidden}
 .cf-btn.ghost:hover{background:#eaf4f6}
 .cf-btn.danger{border-color:#e5484d;background:#e5484d}
 .cf-btn.danger:hover{background:#c93a3f}
+.cf-btn.cf-mini{padding:4px 10px;font-size:12px;margin-top:8px}
 
 /* ---------- 表格 ---------- */
 .cf-table-scroll{overflow:auto;max-height:340px;border:1px solid var(--cf-line);border-radius:8px}
